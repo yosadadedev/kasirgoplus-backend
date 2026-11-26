@@ -10,14 +10,12 @@ type TransactionRow = {
   items: any;
 };
 
+// Any staff member with the route's permission (canDeleteTransactions / canEditTransactions)
+// may act on any transaction in the tenant, matching the app, which lists them all. Limiting
+// non-owners to their own rows made editing an owner's sale fail with NOT_FOUND.
 const buildDeleteWhere = (id: string, authUser: AuthUser) => {
   const where: string[] = ["id = $1", "tenant_id = $2", "deleted_at IS NULL"];
   const params: any[] = [id, authUser.tenantId];
-
-  if (authUser.role !== "owner") {
-    where.push(`created_by = $${params.length + 1}`);
-    params.push(authUser.id);
-  }
 
   return { where, params };
 };
