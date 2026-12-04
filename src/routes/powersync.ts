@@ -89,6 +89,8 @@ const allowedColumns: Record<string, Set<string>> = {
     "settled_at",
     "settled_by",
     "settled_shift_id",
+    "points_earned",
+    "points_redeemed",
     "created_at",
     "updated_at",
     "created_by",
@@ -233,7 +235,7 @@ const jsonColumns: Record<string, Set<string>> = {
 const integerColumns: Record<string, Set<string>> = {
   categories: new Set(["priority"]),
   products: new Set(["price", "wholesale_price", "stock", "min_stock", "unit_multiplier", "cost", "priority"]),
-  transactions: new Set(["total", "tax", "discount", "cash_received", "change"]),
+  transactions: new Set(["total", "tax", "discount", "cash_received", "change", "points_earned", "points_redeemed"]),
   expenses: new Set(["amount"]),
   customers: new Set(["total_purchases", "total_spent", "loyalty_points"]),
   discounts: new Set(["value"]),
@@ -250,6 +252,7 @@ const INT4_MIN = -2_147_483_648;
 const int4Columns: Record<string, Set<string>> = {
   categories: new Set(["priority"]),
   products: new Set(["stock", "min_stock", "unit_multiplier", "priority"]),
+  transactions: new Set(["points_earned", "points_redeemed"]),
   customers: new Set(["total_purchases", "loyalty_points"]),
   stock_movements: new Set(["quantity_change", "stock_before", "stock_after"]),
 };

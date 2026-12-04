@@ -228,12 +228,17 @@ Cari `tenantId` / `userId` dari email owner:
 SELECT id AS user_id, tenant_id, email, name, role, status FROM users WHERE lower(email) = 'owner@toko.com';
 ```
 
-### Deploy VPS backend (pull + rebuild + migrate) 
+### Deploy VPS backend (pull + build + migrate + swap)
+Migrasi dijalankan dari image baru **sebelum** container diganti, jadi kode baru tidak pernah jalan di atas skema lama (mis. route yang membaca kolom baru tidak sempat error 500). Backend lama tetap melayani selama build dan migrasi.
 - `cd ~/kasirgoplus-backend`
 - `git pull`
-- `sudo docker compose -f docker-compose.prod.yml up -d --build`
-- `sudo docker exec -it kasirgoplus-backend-backend-1 sh -lc 'bun run migrate'`
-- `sudo docker restart kasirgoplus-backend-backend-1`
+- `sudo docker compose -f docker-compose.prod.yml build backend`
+- `sudo docker compose -f docker-compose.prod.yml run --rm backend bun run migrate` (tanpa migrasi baru = no-op)
+- `sudo docker compose -f docker-compose.prod.yml up -d backend`
+- `sudo docker compose -f docker-compose.prod.yml logs --tail 80 backend`
+- `curl -i https://api.kasirgoplus.my.id/health | head -n 5`
+
+Kalau `build` atau `migrate` gagal, berhenti di situ: container lama masih jalan, tidak ada yang perlu di-rollback.
 
 ### Deploy VPS powersync (pull + restart) 
 - `cd ~/kasirgoplus-powersync`

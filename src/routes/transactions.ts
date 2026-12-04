@@ -10,6 +10,35 @@ type TransactionRow = {
   items: any;
 };
 
+type DeletedTransactionRow = TransactionRow & {
+  total: number | string | null;
+  customer_phone: string | null;
+  points_earned: number | null;
+  points_redeemed: number | null;
+};
+
+// Gives a deleted sale's member points back: takes off the points it earned, returns the points
+// it redeemed, and removes it from the member's purchase totals. Only for sales that recorded
+// points (points_earned set); older sales never said what they changed, so they are left alone.
+// Mirrors reverseMemberPoints in the app's store/transactionStore.ts.
+export const reverseMemberPoints = async (tx: any, tenantId: string, userId: string, transaction: DeletedTransactionRow) => {
+  if (transaction.points_earned == null || !transaction.customer_phone) return;
+  const earned = Math.max(0, Number(transaction.points_earned) || 0);
+  const redeemed = Math.max(0, Number(transaction.points_redeemed) || 0);
+  const total = Math.max(0, Math.round(Number(transaction.total) || 0));
+  await tx.unsafe(
+    `
+      UPDATE customers
+      SET loyalty_points = GREATEST(0, loyalty_points - $1 + $2),
+          total_spent = GREATEST(0, total_spent - $3),
+          total_purchases = GREATEST(0, total_purchases - 1),
+          updated_at = now(), updated_by = $4, updated_seq = updated_seq + 1
+      WHERE tenant_id = $5 AND phone = $6 AND deleted_at IS NULL
+    `,
+    [earned, redeemed, total, userId, tenantId, transaction.customer_phone],
+  );
+};
+
 // Any staff member with the route's permission (canDeleteTransactions / canEditTransactions)
 // may act on any transaction in the tenant, matching the app, which lists them all. Limiting
 // non-owners to their own rows made editing an owner's sale fail with NOT_FOUND.
@@ -51,6 +80,51 @@ const getItemQuantityBase = (item: any): number => {
   return rawQuantity;
 };
 
+// How much stock to give back per product when a transaction is deleted. A sale clamps
+// stock at 0, so the cart quantity can exceed what was actually taken off; a product with sale
+// movements in Riwayat Stok gets back what they really deducted (a clamped line still has its
+// movement, with 0). A product with no sale movement in the transaction falls back to its item
+// quantities, as before (transactions from before Riwayat Stok, app < 1.4.0, have none), except
+// items whose product had unlimited stock when sold (the item's product snapshot holds the
+// stock at that time). Mirrors getStockToRestore in the app's store/transactionStore.ts.
+export const getStockToRestore = async (
+  tx: any,
+  tenantId: string,
+  transaction: TransactionRow,
+): Promise<{ productId: string; quantityBase: number }[]> => {
+  const saleRows = (await tx.unsafe(
+    `
+      SELECT product_id::text AS product_id, SUM(quantity_change) AS change
+      FROM stock_movements
+      WHERE tenant_id = $1 AND reference_id = $2 AND type = 'sale' AND deleted_at IS NULL
+      GROUP BY product_id
+    `,
+    [tenantId, transaction.id],
+  )) as { product_id: string | null; change: string | number | null }[];
+
+  // Per product: stock to give back. Products with a movement are settled by it, even at 0.
+  const restore = new Map<string, number>();
+  for (const row of saleRows) {
+    const change = Number(row.change ?? 0);
+    if (!row.product_id || !Number.isFinite(change)) continue;
+    restore.set(row.product_id.toLowerCase(), -change);
+  }
+  const hasMovement = new Set(restore.keys());
+
+  for (const item of parseTransactionItems(transaction.items)) {
+    if (Number(item?.product?.stock) < 0) continue;
+    // Lowercased like Postgres prints uuids, so it matches the movement keys above.
+    const productId = getItemProductId(item)?.toLowerCase();
+    const quantityBase = getItemQuantityBase(item);
+    if (!productId || quantityBase <= 0 || hasMovement.has(productId)) continue;
+    restore.set(productId, (restore.get(productId) ?? 0) + quantityBase);
+  }
+
+  return [...restore]
+    .map(([productId, quantityBase]) => ({ productId, quantityBase }))
+    .filter((r) => r.quantityBase > 0);
+};
+
 export const transactionsRoutes = new Hono<{ Variables: HonoVariables }>()
   .use("*", requireAuth)
   .delete("/:id", requirePermission("canDeleteTransactions"), async (c: any) => {
@@ -64,22 +138,17 @@ export const transactionsRoutes = new Hono<{ Variables: HonoVariables }>()
           UPDATE transactions
           SET deleted_at = now(), updated_at = now(), updated_by = $${params.length + 1}, updated_seq = updated_seq + 1
           WHERE ${where.join(" AND ")}
-          RETURNING id, items
+          RETURNING id, items, total, customer_phone, points_earned, points_redeemed
         `,
         [...params, authUser.id],
-      )) as TransactionRow[];
+      )) as DeletedTransactionRow[];
 
       const transaction = rows[0];
       if (!transaction) return null;
 
-      const items = parseTransactionItems(transaction.items);
-      for (const item of items) {
-        const productId = getItemProductId(item);
-        const quantityBase = getItemQuantityBase(item);
-        if (!productId || quantityBase <= 0) {
-          continue;
-        }
+      await reverseMemberPoints(tx, authUser.tenantId, authUser.id, transaction);
 
+      for (const { productId, quantityBase } of await getStockToRestore(tx, authUser.tenantId, transaction)) {
         const updatedProducts = (await tx.unsafe(
           `
             UPDATE products

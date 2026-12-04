@@ -59,6 +59,8 @@ type TransactionRow = {
   notes: string | null;
   sequence_number: string | null;
   table_number: string | null;
+  points_earned: number | null;
+  points_redeemed: number | null;
   deleted_at: string | null;
 };
 
@@ -121,6 +123,8 @@ const toTransactionDto = (row: TransactionRow) => ({
   notes: row.notes ?? null,
   sequence_number: row.sequence_number ?? null,
   table_number: row.table_number ?? null,
+  points_earned: row.points_earned == null ? null : Number(row.points_earned),
+  points_redeemed: row.points_redeemed == null ? null : Number(row.points_redeemed),
   deleted_at: row.deleted_at ?? null,
 });
 
@@ -269,6 +273,8 @@ export const reportsRoutes = new Hono<{ Variables: HonoVariables }>()
           notes,
           sequence_number,
           table_number,
+          points_earned,
+          points_redeemed,
           deleted_at
         FROM transactions
         WHERE ${where.join(" AND ")}
