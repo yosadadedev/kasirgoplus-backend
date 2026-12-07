@@ -91,6 +91,7 @@ const allowedColumns: Record<string, Set<string>> = {
     "settled_shift_id",
     "points_earned",
     "points_redeemed",
+    "discount_details",
     "created_at",
     "updated_at",
     "created_by",
@@ -224,7 +225,7 @@ const booleanColumns: Record<string, Set<string>> = {
 const jsonColumns: Record<string, Set<string>> = {
   categories: new Set([]),
   products: new Set(["variants"]),
-  transactions: new Set(["items"]),
+  transactions: new Set(["items", "discount_details"]),
   expenses: new Set([]),
   customers: new Set([]),
   shifts: new Set(["summary"]),
@@ -266,9 +267,35 @@ const clampInt4 = (table: string, col: string, value: number) => {
   return value;
 };
 
+// transactions.discount_details only labels receipts. Keep the well-formed lines and drop anything
+// else: a value Postgres rejects (class 22, e.g. "\u0000" in a name) would get the whole batch,
+// including the sale itself, discarded with a 409.
+const sanitizeDiscountDetails = (value: unknown) => {
+  let parsed = value;
+  if (typeof value === "string") {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(parsed)) return null;
+  const lines = parsed.flatMap((d: any) => {
+    const amount = Math.round(Number(d?.amount));
+    if (!Number.isFinite(amount) || amount <= 0) return [];
+    // Postgres jsonb rejects \u0000 and unpaired surrogates.
+    const name = String(d?.name ?? "")
+      .replace(/\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "")
+      .trim();
+    return [{ name, amount }];
+  });
+  return lines.length > 0 ? lines : null;
+};
+
 const normalizeValue = (table: string, col: string, value: any) => {
   if (value === undefined) return undefined;
   if (value === null) return null;
+  if (table === "transactions" && col === "discount_details") return sanitizeDiscountDetails(value);
 
   if (integerColumns[table]?.has(col)) {
     if (typeof value === "number" && Number.isFinite(value)) return clampInt4(table, col, Math.round(value));
