@@ -17,6 +17,11 @@ const EnvSchema = z.object({
   // Platform admin dashboard (/v1/admin). Unset = the admin API answers 503 and nothing else changes.
   // Must differ from JWT_SECRET: tenant tokens are verified with JWT_SECRET without an audience check.
   ADMIN_JWT_SECRET: z.string().optional(),
+  // RevenueCat subscription metrics on the admin dashboard. All optional: unset = the card is hidden.
+  // Secret API key v2 with permission charts_metrics:overview:read. Never sent to the browser.
+  REVENUECAT_API_KEY: z.string().optional(),
+  REVENUECAT_PROJECT_ID: z.string().optional(),
+  REVENUECAT_CURRENCY: z.string().optional(),
   R2_BUCKET: z.string().min(1).optional(),
   R2_ACCOUNT_ID: z.string().min(1).optional(),
   R2_ACCESS_KEY_ID: z.string().min(1).optional(),
@@ -42,6 +47,9 @@ const parsedEnv = EnvSchema.parse({
   JWT_SECRET: Bun.env.JWT_SECRET,
     INTERNAL_ADMIN_SECRET: Bun.env.INTERNAL_ADMIN_SECRET,
   ADMIN_JWT_SECRET: Bun.env.ADMIN_JWT_SECRET || undefined,
+  REVENUECAT_API_KEY: Bun.env.REVENUECAT_API_KEY?.trim() || undefined,
+  REVENUECAT_PROJECT_ID: Bun.env.REVENUECAT_PROJECT_ID?.trim() || undefined,
+  REVENUECAT_CURRENCY: Bun.env.REVENUECAT_CURRENCY?.trim().toUpperCase() || undefined,
   R2_BUCKET: Bun.env.R2_BUCKET,
   R2_ACCOUNT_ID: Bun.env.R2_ACCOUNT_ID,
   R2_ACCESS_KEY_ID: Bun.env.R2_ACCESS_KEY_ID,

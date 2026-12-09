@@ -15,6 +15,7 @@ import { writeAudit } from "../admin/audit";
 import { verifyTotp } from "../admin/totp";
 import { GMV_TIMEZONE, queueTenantRecalc, syncGmv } from "../services/adminGmv";
 import { getMailer, getMailFrom } from "../services/mailer";
+import { getRevenueCatOverview } from "../services/revenuecat";
 
 // Platform admin API. Every query here runs on adminSql (2 connections, 5 s timeout), reads GMV
 // from the admin_daily_gmv rollup, and never scans transactions across stores.
@@ -456,6 +457,12 @@ adminRoutes.get("/gmv/top-tenants", async (c) => {
     }));
   });
   return c.json({ items: result.value, cachedAt: new Date(result.cachedAt).toISOString() });
+});
+
+// --- subscriptions (RevenueCat) ---
+
+adminRoutes.get("/revenuecat/overview", async (c) => {
+  return c.json(await getRevenueCatOverview(c.req.query("fresh") === "1"));
 });
 
 // --- stores ---
