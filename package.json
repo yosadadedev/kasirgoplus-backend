@@ -10,7 +10,9 @@
     "recent-sync-flags": "bun src/scripts/updateRecentSyncFlags.ts",
     "seed": "bun src/scripts/seed.ts",
     "smoke": "bun src/scripts/smoke.ts",
-    "scenario": "bun src/scripts/scenario.ts"
+    "scenario": "bun src/scripts/scenario.ts",
+    "admin:create": "bun src/scripts/adminCreate.ts",
+    "admin:backfill-gmv": "bun src/scripts/adminBackfillGmv.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1089.0",

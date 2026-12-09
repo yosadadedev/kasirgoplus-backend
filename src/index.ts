@@ -15,6 +15,8 @@ import { internalAdminRoutes } from "./routes/internalAdmin";
 import { transactionsRoutes } from "./routes/transactions";
 import { expensesRoutes } from "./routes/expenses";
 import { startRecentSyncFlagsScheduler } from "./services/recentSyncFlags";
+import { adminRoutes } from "./routes/admin";
+import { startAdminGmvScheduler } from "./services/adminGmv";
 
 const app = new Hono();
 
@@ -58,8 +60,10 @@ app.route("/v1/expenses", expensesRoutes);
 app.route("/v1/reports", reportsRoutes);
 app.route("/v1/powersync", powersyncRoutes);
 app.route("/v1/internal-admin", internalAdminRoutes);
+app.route("/v1/admin", adminRoutes);
 
 startRecentSyncFlagsScheduler();
+startAdminGmvScheduler();
 
 export default {
   port: env.PORT,

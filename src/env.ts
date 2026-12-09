@@ -1,9 +1,22 @@
 import { z } from "zod";
 
+// z.coerce.boolean() turns any non-empty string into true, so RETURN_RESET_TOKEN=false parsed as true.
+// Only "true"/"1"/"yes"/"on" count as true; anything else (including "false") is false.
+const envBoolean = z.preprocess((v) => {
+  if (typeof v === "boolean") return v;
+  if (typeof v !== "string") return undefined;
+  const s = v.trim().toLowerCase();
+  if (!s) return undefined;
+  return s === "true" || s === "1" || s === "yes" || s === "on";
+}, z.boolean().optional());
+
 const EnvSchema = z.object({
   DATABASE_URL: z.string().min(1),
   JWT_SECRET: z.string().min(16),
   INTERNAL_ADMIN_SECRET: z.string().min(16).optional(),
+  // Platform admin dashboard (/v1/admin). Unset = the admin API answers 503 and nothing else changes.
+  // Must differ from JWT_SECRET: tenant tokens are verified with JWT_SECRET without an audience check.
+  ADMIN_JWT_SECRET: z.string().optional(),
   R2_BUCKET: z.string().min(1).optional(),
   R2_ACCOUNT_ID: z.string().min(1).optional(),
   R2_ACCESS_KEY_ID: z.string().min(1).optional(),
@@ -13,20 +26,22 @@ const EnvSchema = z.object({
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(86400),
   REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(60 * 60 * 24 * 30),
   PASSWORD_RESET_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(60 * 30),
-  RETURN_RESET_TOKEN: z.coerce.boolean().default(true),
+  // Returns the reset OTP in the API response: local development only, never in production.
+  RETURN_RESET_TOKEN: envBoolean.default(false),
   RESEND_API_KEY: z.string().optional(),
   RESEND_FROM: z.string().optional(),
-  SMTP_DEBUG: z.coerce.boolean().optional(),
+  SMTP_DEBUG: envBoolean,
   POWERSYNC_JWT_AUDIENCE: z.string().min(1).default("powersync"),
   POWERSYNC_JWT_KID: z.string().min(1).default("kasirgo-hs256"),
   HOSTNAME: z.string().min(1).default("0.0.0.0"),
   PORT: z.coerce.number().int().positive().default(8787),
 });
 
-export const env = EnvSchema.parse({
+const parsedEnv = EnvSchema.parse({
   DATABASE_URL: Bun.env.DATABASE_URL,
   JWT_SECRET: Bun.env.JWT_SECRET,
     INTERNAL_ADMIN_SECRET: Bun.env.INTERNAL_ADMIN_SECRET,
+  ADMIN_JWT_SECRET: Bun.env.ADMIN_JWT_SECRET || undefined,
   R2_BUCKET: Bun.env.R2_BUCKET,
   R2_ACCOUNT_ID: Bun.env.R2_ACCOUNT_ID,
   R2_ACCESS_KEY_ID: Bun.env.R2_ACCESS_KEY_ID,
@@ -45,3 +60,16 @@ export const env = EnvSchema.parse({
   HOSTNAME: Bun.env.HOSTNAME,
   PORT: Bun.env.PORT,
 });
+
+// A bad admin secret is never fatal for the POS: the admin API just stays off.
+if (parsedEnv.ADMIN_JWT_SECRET) {
+  if (parsedEnv.ADMIN_JWT_SECRET.length < 32) {
+    console.error("[admin] ADMIN_JWT_SECRET needs at least 32 characters; admin API disabled");
+    parsedEnv.ADMIN_JWT_SECRET = undefined;
+  } else if (parsedEnv.ADMIN_JWT_SECRET === parsedEnv.JWT_SECRET) {
+    console.error("[admin] ADMIN_JWT_SECRET must differ from JWT_SECRET; admin API disabled");
+    parsedEnv.ADMIN_JWT_SECRET = undefined;
+  }
+}
+
+export const env = parsedEnv;
