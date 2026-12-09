@@ -1,13 +1,14 @@
 import { adminSql } from "../dbAdmin";
 
 // Keeps admin_daily_gmv in step with transactions. The trigger from migration 030 queues every
-// (store, day) a write touched; this job recomputes exactly those days from transactions, using
+// (store, day) a write touched; syncGmv() recomputes exactly those days from transactions, using
 // the existing (tenant_id, timestamp) index. Recomputing (rather than adding deltas) means a
 // missed or repeated run can never leave a wrong total behind.
+//
+// Nothing runs on a timer: the dashboard calls POST /v1/admin/gmv/sync when it wants fresh
+// numbers, so the server does no GMV work while nobody is looking.
 
-const RUN_INTERVAL_MS = 60 * 1000;
 const BATCH_SIZE = 2000;
-const MAX_BATCHES_PER_RUN = 20;
 // Arbitrary constant for pg_try_advisory_xact_lock: only one runner at a time, even with replicas.
 const LOCK_KEY = 730_300_301;
 
@@ -67,17 +68,30 @@ export const processGmvDirtyBatch = async (batchSize = BATCH_SIZE) => {
   });
 };
 
-export const drainGmvDirty = async () => {
-  let total = 0;
-  for (let i = 0; i < MAX_BATCHES_PER_RUN; i++) {
-    const consumed = await processGmvDirtyBatch();
-    total += consumed;
-    if (consumed < BATCH_SIZE) break;
+/**
+ * Works through the queue for at most `budgetMs`, so one request never runs long; whatever is
+ * left is reported as `remaining` and the dashboard simply asks again.
+ * `busy` = another sync (second tab, backfill script) holds the lock right now.
+ */
+export const syncGmv = async (budgetMs = 3000) => {
+  const started = Date.now();
+  let consumed = 0;
+  let busy = false;
+  while (Date.now() - started < budgetMs) {
+    const n = await processGmvDirtyBatch();
+    consumed += n;
+    if (n === 0) {
+      const [q] = (await adminSql`SELECT EXISTS (SELECT 1 FROM admin_gmv_dirty) AS any`) as unknown as { any: boolean }[];
+      busy = Boolean(q?.any);
+      break;
+    }
+    if (n < BATCH_SIZE) break;
   }
-  return total;
+  const [r] = (await adminSql`SELECT count(*)::int AS c FROM admin_gmv_dirty`) as unknown as { c: number }[];
+  return { consumed, remaining: r?.c ?? 0, busy };
 };
 
-/** Queues every day a store has sales on (or has a stale rollup row for). The job does the rest. */
+/** Queues every day a store has sales on (or has a stale rollup row for). syncGmv() does the rest. */
 export const queueTenantRecalc = async (tx: any, tenantId: string) => {
   const [row] = (await tx`
     WITH days AS (
@@ -95,34 +109,4 @@ export const queueTenantRecalc = async (tx: any, tenantId: string) => {
     SELECT count(*)::int AS queued FROM ins
   `) as { queued: number }[];
   return row?.queued ?? 0;
-};
-
-let timer: ReturnType<typeof setInterval> | null = null;
-let running = false;
-let missingTableLogged = false;
-
-/** Never throws: a failure is logged and retried on the next tick. The POS never waits on this. */
-export const startAdminGmvScheduler = () => {
-  if (timer) return;
-  const run = async () => {
-    if (running) return;
-    running = true;
-    try {
-      const consumed = await drainGmvDirty();
-      if (consumed > 0) console.info("[admin-gmv]", { consumed });
-      missingTableLogged = false;
-    } catch (error: any) {
-      // Before migration 030 runs the tables don't exist yet: say so once, not every minute.
-      if (error?.code === "42P01") {
-        if (!missingTableLogged) console.warn("[admin-gmv] tables missing; run migrations (030)");
-        missingTableLogged = true;
-      } else {
-        console.error("[admin-gmv] run failed", error);
-      }
-    } finally {
-      running = false;
-    }
-  };
-  setTimeout(() => void run(), 15_000);
-  timer = setInterval(() => void run(), RUN_INTERVAL_MS);
 };

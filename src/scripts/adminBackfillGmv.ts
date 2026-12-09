@@ -3,7 +3,7 @@
 //   bun run admin:backfill-gmv -- --sleep-ms 200     (gentler on a busy server)
 //
 // It does not write GMV itself. Per store it queues every day that has sales, then drains the
-// queue with the same job the backend runs every minute (one runner at a time, via an advisory
+// queue with the same code the dashboard's sync uses (one runner at a time, via an advisory
 // lock). So a sale made while this runs can never be overwritten by an older total, and it is
 // safe to run while the app is live and safe to re-run.
 import { adminSql } from "../dbAdmin";
@@ -20,7 +20,7 @@ const drain = async () => {
     total += consumed;
     if (consumed === 0) {
       const [q] = (await adminSql`SELECT count(*)::int AS c FROM admin_gmv_dirty`) as unknown as { c: number }[];
-      // 0 consumed with a non-empty queue = the backend's own job holds the lock right now.
+      // 0 consumed with a non-empty queue = a dashboard sync holds the lock right now.
       if (!q?.c) return total;
       await Bun.sleep(1000);
       continue;

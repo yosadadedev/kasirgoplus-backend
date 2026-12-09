@@ -13,7 +13,7 @@ import {
 } from "../admin/auth";
 import { writeAudit } from "../admin/audit";
 import { verifyTotp } from "../admin/totp";
-import { GMV_TIMEZONE, queueTenantRecalc } from "../services/adminGmv";
+import { GMV_TIMEZONE, queueTenantRecalc, syncGmv } from "../services/adminGmv";
 import { getMailer, getMailFrom } from "../services/mailer";
 
 // Platform admin API. Every query here runs on adminSql (2 connections, 5 s timeout), reads GMV
@@ -358,6 +358,14 @@ adminRoutes.get("/overview", async (c) => {
 });
 
 // --- GMV ---
+
+// Brings admin_daily_gmv up to date with the transactions queued since the last call. The
+// dashboard calls this when a GMV page opens or "Muat ulang" is pressed; there is no timer.
+adminRoutes.post("/gmv/sync", async (c) => {
+  const result = await syncGmv();
+  if (result.consumed > 0) clearCache();
+  return c.json(result);
+});
 
 adminRoutes.get("/gmv/daily", async (c) => {
   const input = RangeQuerySchema.parse(c.req.query());
