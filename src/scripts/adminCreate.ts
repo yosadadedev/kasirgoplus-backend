@@ -24,10 +24,10 @@ if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
 
 let password = Bun.env.ADMIN_CREATE_PASSWORD || "";
 if (!password) {
-  password = (prompt("Password admin (min 12 karakter):") || "").trim();
+  password = (prompt("Password admin (min 9 karakter):") || "").trim();
 }
-if (password.length < 12) {
-  console.error("Password minimal 12 karakter.");
+if (password.length < 9) {
+  console.error("Password minimal 9 karakter.");
   process.exit(1);
 }
 
