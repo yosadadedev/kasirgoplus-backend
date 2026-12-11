@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
 import { sql } from "../db";
+import { createProductLimitGuard } from "../services/productLimit";
 
 const OpSchema = z.object({
   op: z.enum(["PUT", "PATCH", "DELETE"]),
@@ -358,6 +359,7 @@ powersyncRoutes.post("/upload", async (c: any) => {
   let currentOp: (typeof body.crud)[number] | null = null;
   try {
     await sql.begin(async (tx) => {
+    const guardProductLimit = createProductLimitGuard(tx, tenantId);
     for (const op of body.crud) {
       currentOp = op;
       const table = op.table;
@@ -373,6 +375,7 @@ powersyncRoutes.post("/upload", async (c: any) => {
       }
 
       if (op.op === "PUT") {
+        if (table === "products") await guardProductLimit(canonicalId, data.deleted_at);
         const cols = Object.keys(data);
         const vals = Object.values(data);
         if (cols.length === 0) continue;
