@@ -33,6 +33,7 @@ const allowedColumns: Record<string, Set<string>> = {
     "is_visible",
     "icon",
     "priority",
+    "sort_order",
     "created_at",
     "updated_at",
     "created_by",
@@ -60,6 +61,7 @@ const allowedColumns: Record<string, Set<string>> = {
     "track_cost",
     "cost",
     "priority",
+    "sort_order",
     "created_at",
     "updated_at",
     "created_by",
@@ -235,8 +237,8 @@ const jsonColumns: Record<string, Set<string>> = {
 // Kolom bigint/int di Postgres. Mobile (SQLite) bisa mengirim angka desimal, misalnya
 // diskon persen 10% x 39998 = 3999.8, yang ditolak Postgres dan membuat antrean upload macet.
 const integerColumns: Record<string, Set<string>> = {
-  categories: new Set(["priority"]),
-  products: new Set(["price", "wholesale_price", "stock", "min_stock", "unit_multiplier", "cost", "priority"]),
+  categories: new Set(["priority", "sort_order"]),
+  products: new Set(["price", "wholesale_price", "stock", "min_stock", "unit_multiplier", "cost", "priority", "sort_order"]),
   transactions: new Set(["total", "tax", "discount", "cash_received", "change", "points_earned", "points_redeemed"]),
   expenses: new Set(["amount"]),
   customers: new Set(["total_purchases", "total_spent", "loyalty_points"]),
@@ -252,8 +254,8 @@ const integerColumns: Record<string, Set<string>> = {
 const INT4_MAX = 2_147_483_647;
 const INT4_MIN = -2_147_483_648;
 const int4Columns: Record<string, Set<string>> = {
-  categories: new Set(["priority"]),
-  products: new Set(["stock", "min_stock", "unit_multiplier", "priority"]),
+  categories: new Set(["priority", "sort_order"]),
+  products: new Set(["stock", "min_stock", "unit_multiplier", "priority", "sort_order"]),
   transactions: new Set(["points_earned", "points_redeemed"]),
   customers: new Set(["total_purchases", "loyalty_points"]),
   stock_movements: new Set(["quantity_change", "stock_before", "stock_after"]),

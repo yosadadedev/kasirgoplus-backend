@@ -27,7 +27,7 @@ export const categoriesRoutes = new Hono<{ Variables: HonoVariables }>()
       SELECT id, name, is_visible, icon, priority, created_at, updated_at
       FROM categories
       WHERE tenant_id = ${authUser.tenantId} AND deleted_at IS NULL
-      ORDER BY priority DESC, name ASC
+      ORDER BY priority DESC, COALESCE(sort_order, 0) ASC, name ASC
     `) as unknown as {
       id: string;
       name: string;
